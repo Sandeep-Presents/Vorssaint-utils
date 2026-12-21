@@ -923,16 +923,19 @@ struct UtilitiesSection: View {
                                     }
                                 })
         case .screenRecorder:
+            let audioTakeID = recorder.activeAudioTakeID
+            let videoTakeID = recorder.activeVideoTakeID
+            let pendingVideoStart = recorder.pendingVideoStart
             UtilityActionButton(title: screenRecorderTitle,
                                 caption: screenRecorderCaption,
                                 systemImage: recorder.isRecording ? "stop.circle" : "record.circle",
                                 isEditing: editing,
                                 showsDragHandle: true,
                                 visibility: $showScreenRecorder,
-                                needsAttention: !permissions.screenRecording,
+                                needsAttention: !recorder.isRecording && !permissions.screenRecording,
                                 captionStaysVisible: recorder.isRecording,
                                 permissionButtonTitle: l10n.s.permissionRequest,
-                                permissionAction: permissions.screenRecording ? nil : grantScreenRecordingPermission,
+                                permissionAction: recorder.isRecording || permissions.screenRecording ? nil : grantScreenRecordingPermission,
                                 shortcutHint: shortcutHint(.screenRecorder),
                                 accessoryTitle: recorder.isRecording
                                     ? nil
@@ -942,7 +945,12 @@ struct UtilitiesSection: View {
                                 action: {
                                     appDelegate()?.closePopover()
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                        ScreenRecorderService.shared.toggle()
+                                        if let audioTakeID {
+                                            ScreenRecorderService.shared.stopAudioRecording(takeID: audioTakeID)
+                                        } else {
+                                            ScreenRecorderService.shared.runVideoCommand(takeID: videoTakeID,
+                                                                                         pendingStart: pendingVideoStart)
+                                        }
                                     }
                                 })
         case .colorPicker:
@@ -1056,7 +1064,7 @@ struct UtilitiesSection: View {
     }
 
     private var screenRecorderCaption: String {
-        guard permissions.screenRecording else {
+        guard recorder.isRecording || permissions.screenRecording else {
             return "\(l10n.s.permissionRequired): \(l10n.s.permissionScreenRecording)"
         }
         let strings = FeatureStrings.recorder(l10n.language)
