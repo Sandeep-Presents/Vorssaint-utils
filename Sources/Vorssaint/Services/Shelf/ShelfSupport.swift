@@ -206,8 +206,46 @@ enum ShelfTileClickAction: Equatable {
     case ignore
 }
 
+enum ShelfTileDropPlacement: Equatable {
+    case before
+    case merge
+    case after
+}
+
+enum ShelfReorderSupport {
+    /// Cross the leading fifth of the new slot before moving its neighbors.
+    /// Once the slot is open, the tile keeps it until the pointer leaves.
+    static func reachedTarget(_ point: CGPoint, from source: CGRect, to target: CGRect) -> Bool {
+        let dx = target.width * 0.2, dy = target.height * 0.2
+        if source.maxX <= target.minX && point.x < target.minX + dx { return false }
+        if source.minX >= target.maxX && point.x > target.maxX - dx { return false }
+        if source.maxY <= target.minY && point.y < target.minY + dy { return false }
+        if source.minY >= target.maxY && point.y > target.maxY - dy { return false }
+        return true
+    }
+
+    // The strip fills down each column. Aim at a tile, not at one of its
+    // two edges: crossing a column break must move past the adjacent item.
+    static func placement(in ids: [UUID], moving: Set<UUID>, target: UUID) -> ShelfTileDropPlacement? {
+        guard !moving.isEmpty, !moving.contains(target), moving.isSubset(of: Set(ids)),
+              let source = ids.firstIndex(where: moving.contains),
+              let destination = ids.firstIndex(of: target) else { return nil }
+        return source < destination ? .after : .before
+    }
+}
+
 enum ShelfInteractionSupport {
     static let fileClickModifiers: NSEvent.ModifierFlags = [.shift, .control, .command, .option, .function]
+
+    /// Use the system's document and media families without probing a
+    /// file provider on the main thread. Archives and apps still open normally.
+    static func canPreviewFile(_ url: URL) -> Bool {
+        guard !url.hasDirectoryPath, let type = UTType(filenameExtension: url.pathExtension.lowercased()) else {
+            return false
+        }
+        return type.conforms(to: .image) || type.conforms(to: .text) || type.conforms(to: .compositeContent)
+            || type.conforms(to: .audio) || type.conforms(to: .movie)
+    }
 
     /// Only a plain second click opens a file. Later clicks leave the
     /// selection intact. Piles, notes and links keep their own gestures.
